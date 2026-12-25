@@ -23,6 +23,7 @@
             <li><a href="#The_Checkstyle_SDK_Gui">The Checkstyle SDK Gui</a></li>
             <li><a href="#Understanding_the_visitor_pattern">
               Understanding the visitor pattern</a></li>
+            <li><a href="#Check_state_and_multithreading">Check state and multithreading</a></li>
             <li><a href="#Visitor_in_action">Visitor in action</a></li>
             <li><a href="#Understanding_token_sets">Understanding token sets</a></li>
             <li><a href="#Comment_Tokens_in_AST">Comment Tokens in AST</a></li>
@@ -340,6 +341,64 @@ CLASS_DEF -> CLASS_DEF [5:0]
         <a href="https://checkstyle.org/apidocs/com/puppycrawl/tools/checkstyle/api/AbstractCheck.html#finishTree(com.puppycrawl.tools.checkstyle.api.DetailAST)">
           <code>finishTree</code>
         </a>.
+      </p>
+
+    </section>
+
+    <section name="Check state and multithreading">
+
+      <p>
+        Choose a state annotation when designing a check. Although Checkstyle's
+        multi-threaded Checker and TreeWalker are not implemented yet, these
+        annotations describe the intended sharing behavior and help keep current
+        checks independent of the order in which files are processed.
+        The command-line launcher currently uses one thread for each component;
+        the annotations do not enable parallel execution.
+      </p>
+
+      <ul>
+        <li>
+          <a href="apidocs/com/puppycrawl/tools/checkstyle/StatelessCheck.html">
+            <code>@StatelessCheck</code></a>:
+          use this annotation when execution does not mutate the check's fields.
+          Configurable properties may be set during initialization; do not
+          mutate them while processing files. Keep temporary values in local
+          variables. For example, <code>EmptyStatementCheck</code> can examine
+          each visited token without retaining state.
+        </li>
+        <li>
+          <a href="apidocs/com/puppycrawl/tools/checkstyle/FileStatefulCheck.html">
+            <code>@FileStatefulCheck</code></a>:
+          use this annotation when a check accumulates mutable information for
+          a single file. The intended model is that one instance processes
+          only one file at a time, but may be reused for subsequent files.
+          An <code>AbstractCheck</code> must override <code>beginTree</code>
+          to reset all file-specific state, not just initialize it in the
+          constructor. For example, <code>EqualsHashCodeCheck</code> clears
+          its maps in <code>beginTree</code> and reports in <code>finishTree</code>.
+        </li>
+        <li>
+          <a href="apidocs/com/puppycrawl/tools/checkstyle/GlobalStatefulCheck.html">
+            <code>@GlobalStatefulCheck</code></a>:
+          use this annotation only when information from multiple files must
+          be combined over an audit. The intended model shares one check
+          instance, so any shared mutable state must be thread-safe. Clear
+          audit-specific state between audits and avoid depending on file
+          processing order. For example, <code>TranslationCheck</code>
+          compares keys across related properties files. General multi-file
+          validation is not fully supported; see
+          <a href="https://github.com/checkstyle/checkstyle/issues/3540">issue #3540</a>.
+        </li>
+      </ul>
+
+      <p>
+        For new checks, prefer the least state necessary. Tests for a file-stateful
+        check should process multiple files in one audit and verify that state from
+        the first file does not affect the next. For a global-stateful check,
+        exercise related files in different orders and verify equivalent results.
+        Checkstyle's internal tests check the presence of a state annotation
+        and enforce the <code>beginTree</code> override for
+        concrete file-stateful TreeWalker checks.
       </p>
 
     </section>
